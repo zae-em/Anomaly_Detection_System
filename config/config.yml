@@ -1,0 +1,212 @@
+# Anomaly Detection System Configuration
+
+app:
+  name: "Real-time Anomaly Detection System"
+  version: "1.0.0"
+  environment: "production"
+  log_level: "INFO"
+
+kafka:
+  bootstrap_servers:
+    - "localhost:9092"
+  consumer_group: "anomaly-detection-group"
+  topics:
+    input: "sensor-data"
+    anomalies: "anomalies-detected"
+    alerts: "alerts"
+    model_updates: "model-updates"
+  consumer:
+    auto_offset_reset: "latest"
+    enable_auto_commit: true
+    session_timeout_ms: 30000
+    heartbeat_interval_ms: 3000
+    max_poll_records: 500
+    max_poll_interval_ms: 300000
+  producer:
+    acks: "all"
+    retries: 3
+    max_in_flight_requests_per_connection: 5
+    compression_type: "snappy"
+    linger_ms: 10
+
+data_producer:
+  enabled: true
+  topics: ["sensor-data"]
+  sensors:
+    - name: "temperature"
+      min: 15.0
+      max: 35.0
+      noise_level: 0.5
+      anomaly_probability: 0.02
+      seasonal_amplitude: 5.0
+      seasonal_period: 24
+    - name: "pressure"
+      min: 980.0
+      max: 1050.0
+      noise_level: 2.0
+      anomaly_probability: 0.015
+      seasonal_amplitude: 20.0
+      seasonal_period: 12
+    - name: "vibration"
+      min: 0.0
+      max: 10.0
+      noise_level: 0.3
+      anomaly_probability: 0.03
+      seasonal_amplitude: 2.0
+      seasonal_period: 8
+    - name: "flow_rate"
+      min: 50.0
+      max: 150.0
+      noise_level: 3.0
+      anomaly_probability: 0.01
+      seasonal_amplitude: 15.0
+      seasonal_period: 6
+  emission_rate_ms: 100
+  batch_size: 10
+
+model:
+  type: "isolation_forest"
+  isolation_forest:
+    contamination: 0.1
+    n_estimators: 100
+    max_samples: "auto"
+    max_features: 1.0
+    bootstrap: false
+    n_jobs: -1
+    random_state: 42
+  online_learning:
+    enabled: true
+    algorithm: "half_space_trees"
+    window_size: 1000
+    n_trees: 25
+    max_depth: 15
+    seed: 42
+  retraining:
+    enabled: true
+    strategy: "periodic"  # periodic, drift_triggered, performance_based
+    interval_hours: 6
+    min_samples: 1000
+    max_samples: 10000
+    performance_threshold: 0.85
+  feature_window: 100
+  prediction_threshold: 0.5
+
+drift_detection:
+  enabled: true
+  method: "adwin"  # adwin, ddm, eddm, page_hinkley
+  adwin:
+    delta: 0.002
+    max_buckets: 10
+    min_window_length: 10
+  ddm:
+    warning_level: 2.0
+    drift_level: 3.0
+    min_num_instances: 30
+  alert_threshold: 0.7
+  recovery_strategy: "retrain"
+
+anomaly_thresholding:
+  method: "adaptive"  # static, adaptive, ensemble
+  static:
+    threshold: 0.5
+  adaptive:
+    window_size: 1000
+    percentile: 95
+    min_threshold: 0.3
+    max_threshold: 0.9
+    decay_factor: 0.95
+    smoothing_factor: 0.1
+  ensemble:
+    methods: ["isolation_forest", "local_outlier_factor", "one_class_svm"]
+    voting: "majority"
+    weights:
+      isolation_forest: 0.5
+      local_outlier_factor: 0.3
+      one_class_svm: 0.2
+
+alerts:
+  enabled: true
+  channels:
+    - type: "log"
+      level: "INFO"
+    - type: "email"
+      enabled: false
+      smtp_server: "smtp.gmail.com"
+      smtp_port: 587
+      sender_email: "your-email@gmail.com"
+      sender_password: "your-app-password"
+      recipients:
+        - "alert-receiver@example.com"
+    - type: "webhook"
+      enabled: false
+      url: "https://hooks.example.com/anomaly"
+      headers:
+        Authorization: "Bearer your-token"
+  severity_levels:
+    low:
+      score_range: [0.5, 0.7]
+      cooldown_minutes: 30
+    medium:
+      score_range: [0.7, 0.85]
+      cooldown_minutes: 15
+    high:
+      score_range: [0.85, 1.0]
+      cooldown_minutes: 5
+  rate_limiting:
+    max_alerts_per_hour: 100
+    burst_size: 10
+
+monitoring:
+  prometheus:
+    enabled: true
+    port: 9091
+  metrics:
+    - name: "anomaly_score"
+      type: "gauge"
+      help: "Current anomaly score"
+    - name: "drift_detected"
+      type: "counter"
+      help: "Number of drift detections"
+    - name: "model_retrain_count"
+      type: "counter"
+      help: "Number of model retrains"
+    - name: "messages_processed"
+      type: "counter"
+      help: "Total messages processed"
+    - name: "processing_time_ms"
+      type: "histogram"
+      help: "Message processing time in milliseconds"
+    - name: "alert_sent"
+      type: "counter"
+      help: "Total alerts sent"
+    - name: "false_positive_rate"
+      type: "gauge"
+      help: "Current false positive rate"
+
+dashboard:
+  enabled: true
+  type: "streamlit"
+  port: 8501
+  refresh_interval_ms: 1000
+  max_data_points: 10000
+  charts:
+    - name: "time_series"
+      title: "Sensor Data Over Time"
+    - name: "anomaly_scores"
+      title: "Anomaly Scores"
+    - name: "drift_detection"
+      title: "Concept Drift Detection"
+    - name: "alert_history"
+      title: "Recent Alerts"
+
+database:
+  enabled: true
+  type: "sqlite"
+  path: "data/anomaly_detection.db"
+  pool_size: 5
+  max_overflow: 10
+
+storage:
+  data_retention_days: 30
+  model_backup_path: "data/models/"
+  log_retention_days: 7
